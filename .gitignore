@@ -1,0 +1,48 @@
+# Python bytecode 
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+
+# Virtual Environments
+venv/
+env/
+.env
+
+# Sublime Text
+*.sublime-project
+*.sublime-workspace
+
+# Atom
+.node-atoms
+
+# IDE settings 
+.vscode/
+.idea/
+.spyderproject
+.spyproject
+
+# --- Operating systems ---
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# --- Temporary Files ---
+*.log
+*.tmp
+*.temp
+
+# Test / Coverage
+.pytest_cache/
+.coverage
+htmlcov/
