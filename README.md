@@ -43,7 +43,7 @@ To set up the library in your local environment, follow these steps:
 
 1. **Clone the repository:**
    ```bash
-   git clone [https://github.com/Anthonyym137/iCrypto.git](https://github.com/Anthonyym137/iCrypto.git)
+   git clone https://github.com/Anthonyym137/iCrypto.git
    cd iCrypto
 
 2. **Install dependencies:** (Required for matrix operations and advanced math)
