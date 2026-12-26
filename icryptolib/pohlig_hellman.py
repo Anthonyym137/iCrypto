@@ -1,350 +1,171 @@
-import time
+"""Pohlig-Hellman exponentiation cipher supporting English and Turkish alphabets."""
+
+from __future__ import annotations
+
 import random
 from math import gcd
-from sympy import isprime
-from icryptolib.errors import InvalidCharError, InvalidLanguage, IncorrectCipher, NotCoprimeError, PrimeError, PValueError
-from icryptolib.mappings import eng_map, eng_map_r, tur_map, tur_map_r, eng_ascii_map, eng_ascii_map_r, tr_ascii_map, tr_ascii_map_r
 
-class PohligHellmanCipher:
+from .base import BaseCipher
+from .errors import (
+    IncorrectCipher,
+    InvalidCharError,
+    InvalidLanguage,
+    NotCoprimeError,
+    PrimeError,
+    PValueError,
+)
+from .helpers import is_prime
+from .mappings import (
+    eng_ascii_map,
+    eng_ascii_map_r,
+    eng_map,
+    eng_map_r,
+    tr_ascii_map,
+    tr_ascii_map_r,
+    tur_map,
+    tur_map_r,
+)
+
+
+class PohligHellmanCipher(BaseCipher):
+    """Symmetric exponentiation cipher: C = M^e mod p, M = C^d mod p."""
+
     def __init__(self, p_value: int, e_value: int, lang: str = "en"):
-        """
-        Starts the class and assigns the necessary parameters.
-                
-        Args:
-            p_value (int): Numerical value required for encryption and decryption.
-            e_value (int): Numerical value required for encryption and decryption.
-            lang (str): The alphabet to be used (“en” or “tr”).
-                        Default "en".
-        """
+        super().__init__(lang=lang)
         self.p_value = p_value
         self.e_value = e_value
-        self.lang = lang
+
+    def _get_mapping(
+        self, *, ascii_mode: bool
+    ) -> tuple[dict[str, str], dict[str, str], str, int]:
+        if ascii_mode:
+            if self.lang == "en":
+                return eng_ascii_map, eng_ascii_map_r, "94", 2
+            if self.lang == "tr":
+                return tr_ascii_map, tr_ascii_map_r, "100", 3
+            raise InvalidLanguage(self.lang)
+
+        if self.lang == "en":
+            return eng_map_r, eng_map, "25", 2
+        if self.lang == "tr":
+            return tur_map_r, tur_map, "28", 2
+        raise InvalidLanguage(self.lang)
+
+    def _validate_params(self, max_code: str, digit_width: int) -> tuple[int, int, int]:
+        if not is_prime(self.p_value):
+            raise PrimeError(self.p_value)
+        if self.p_value <= int(max_code):
+            raise PValueError(self.p_value, max_code)
+        if (
+            not isinstance(self.e_value, int)
+            or isinstance(self.e_value, bool)
+            or self.e_value <= 0
+        ):
+            raise ValueError(f"e_value must be a positive integer, got {self.e_value!r}")
+        if gcd(self.e_value, self.p_value - 1) != 1:
+            raise NotCoprimeError(self.p_value - 1, self.e_value)
+
+        block_length = 0
+        max_block = ""
+        while True:
+            candidate = max_block + max_code
+            if int(candidate) < self.p_value:
+                max_block = candidate
+                block_length += 1
+            else:
+                break
+        plain_width = block_length * digit_width
+        cipher_width = max(plain_width, len(str(self.p_value - 1)))
+        return block_length, plain_width, cipher_width
+
+    def _encrypt_impl(self, plaintext: str, *, ascii_mode: bool) -> str:
+        char_to_code, _, max_code, digit_width = self._get_mapping(
+            ascii_mode=ascii_mode
+        )
+        block_length, _, cipher_width = self._validate_params(max_code, digit_width)
+
+        codes: list[str] = []
+        for raw_ch in plaintext:
+            if not ascii_mode and raw_ch == " ":
+                continue
+            ch = raw_ch if ascii_mode else self._normalize_char(raw_ch)
+            if ch not in char_to_code:
+                raise InvalidCharError(ch)
+            codes.append(char_to_code[ch])
+
+        # Pad with random symbols so total symbol count is a multiple of block_length.
+        remainder = len(codes) % block_length
+        if remainder != 0:
+            pad_len = block_length - remainder
+            all_codes = list(char_to_code.values())
+            codes.extend(random.choice(all_codes) for _ in range(pad_len))
+
+        out: list[str] = []
+        for start in range(0, len(codes), block_length):
+            block_int = int("".join(codes[start : start + block_length]))
+            cipher_int = pow(block_int, self.e_value, self.p_value)
+            out.append(str(cipher_int).zfill(cipher_width))
+        return "".join(out)
+
+    def _decrypt_impl(self, ciphertext: str, *, ascii_mode: bool) -> str:
+        _, code_to_char, max_code, digit_width = self._get_mapping(
+            ascii_mode=ascii_mode
+        )
+        _, plain_width, cipher_width = self._validate_params(max_code, digit_width)
+
+        if ciphertext and not (ciphertext.isascii() and ciphertext.isdigit()):
+            bad_char = next(
+                ch for ch in ciphertext if not (ch.isascii() and ch.isdigit())
+            )
+            raise IncorrectCipher(bad_char)
+        if len(ciphertext) % cipher_width != 0:
+            raise IncorrectCipher(
+                f"ciphertext length ({len(ciphertext)}) must be a multiple of {cipher_width}"
+            )
+
+        d_value = pow(self.e_value, -1, self.p_value - 1)
+        out: list[str] = []
+        for start in range(0, len(ciphertext), cipher_width):
+            raw_block = ciphertext[start : start + cipher_width]
+            block_int = int(raw_block)
+            if block_int >= self.p_value:
+                raise IncorrectCipher(raw_block)
+            plain_int = pow(block_int, d_value, self.p_value)
+            plain_str_raw = str(plain_int)
+            if len(plain_str_raw) > plain_width:
+                raise IncorrectCipher(raw_block)
+            plain_str = plain_str_raw.zfill(plain_width)
+            for pos in range(0, plain_width, digit_width):
+                code = plain_str[pos : pos + digit_width]
+                if code not in code_to_char:
+                    raise IncorrectCipher(code)
+                out.append(code_to_char[code])
+        return "".join(out)
 
     def encrypt(self, plaintext: str, show_time: bool = False) -> str | tuple[str, float]:
-        """
-        Encrypts the input text according to the specified p and e numerical values and language.
-        
-        plaintext: str
-        
-        returns:
-            str | tuple:
-                * If `show_time` is **False**: Returns only the encrypted text (str).
-                * If `show_time` is **True**: Returns a tuple in the form `(encrypted_text, elapsed_time)`.
-        """
-        if self.lang =="en":
-            alpha = eng_map_r
-            alpha_num = '25'
-        elif self.lang =="tr":
-            alpha = tur_map_r
-            alpha_num = '28'
-        else:
-            raise InvalidLanguage(self.lang)
-            
-        start = time.perf_counter()
-        plaintext_num = []
-        enc_text = []
-        if isprime(self.p_value) ==True:
-            if gcd(self.e_value, self.p_value-1) !=1:
-                raise NotCoprimeError(self.p_value-1, self.e_value)
-        else:
-            raise PrimeError(self.p_value)
-            
-        if self.p_value < int(alpha_num):
-            raise PValueError(self.p_value, alpha_num)
-    
-        for i in plaintext:
-            if i !=" ":
-                if i =="İ":
-                    i = "i"
-                if i == i.upper():
-                    if i == "I":
-                        if self.lang =="en":
-                            i = "i"
-                        else:
-                            i = "ı"
-                    i = i.lower()
-                if i not in alpha.keys():
-                    raise InvalidCharError(i)
-                plaintext_num.append(alpha[i])
+        """Encrypt plaintext with modular exponentiation C = M^e mod p."""
+        return self._run_timed(
+            lambda: self._encrypt_impl(plaintext, ascii_mode=False), show_time
+        )
 
-            else:
-                continue
-    
-        step = -1
-        tim = 0
-        while self.p_value > tim:
-            tim = int(str(tim) + alpha_num)
-            step += 1
-    
-        block_length = step
-    
-        if len(plaintext_num) % block_length !=0:
-            for i in range(len(plaintext_num) % block_length):
-                plaintext_num.append(random.choice(list(alpha.values())))
-            
-        step = 0
-        for i in range(int(len(plaintext_num)) // block_length):
-            block = plaintext_num[step:block_length+step]
-            block_str = ""
-            for i in block:
-                block_str += i
-            block_int = int(block_str)
-            c = (block_int**self.e_value) % self.p_value
-            if len(str(c)) < 2*block_length:
-                ekleme = 0
-                while ekleme < (2*block_length - len(str(c))):
-                    c = str(c)
-                    c = "0" + c
-                        
-            enc_text.append(str(c))
-            step += block_length
-                
-        if show_time:
-            stop = time.perf_counter()
-            return "".join(enc_text), f"time: {stop - start}"
-            
-        return "".join(enc_text)
-                
-    
-    
-    
     def decrypt(self, ciphertext: str, show_time: bool = False) -> str | tuple[str, float]:
-        """
-        Decrypts the input text according to the specified p and e numerical values and language.
-        
-        ciphertext: str
-        
-        returns:
-            str | tuple:
-                * If `show_time` is **False**: Returns only the decrypted text (str).
-                * If `show_time` is **True**: Returns a tuple in the form `(decrypted_text, elapsed_time)`.
-        """
-        if self.lang =="en":
-            alpha_r = eng_map
-            alpha_num = '25'
-        elif self.lang =="tr":
-            alpha_r = tur_map
-            alpha_num = '28'
-        else:
-            raise InvalidLanguage(self.lang)
-            
-        start = time.perf_counter()
-        ciphertext_num = []
-        dec_text = []  
-        if isprime(self.p_value) == True:
-            for i in range(1, self.p_value-1):
-                d_s = self.e_value*i % (self.p_value-1)
-                if d_s ==1:
-                    d = i
-                else:
-                    pass
-        else:
-            raise PrimeError(self.p_value)
-        
-        if self.p_value < int(alpha_num):
-            raise PValueError(self.p_value, alpha_num)
-  
-        step = -1
-        tim = 0
-        while self.p_value > tim:
-            tim = int(str(tim) + alpha_num)
-            step += 1
-    
-        block_length = step        
-        step = 0
-        while step < len(ciphertext):
-            block = ciphertext[step:step+block_length*2]
-            ciphertext_num.append(block)
-            step += block_length*2
-                
-        for i in ciphertext_num:
-            P = (int(i)**d) % self.p_value
-            if P !=0:
-                P = str(P)
-                if len(P) < 2*block_length:
-                    ekleme = 0
-                    while ekleme < (2*block_length - len(P)):
-                        P = "0" + P
-                                
-                step = 0
-                while step < len(P):
-                    D = P[step:step+2]
-                    if D not in alpha_r.keys():
-                        raise IncorrectCipher(D)
-                    D = alpha_r[D]
-                    dec_text.append(D)
-                    step += 2
-                               
-            else:
-                D = "a"
-                dec_text.append(D)
-                    
-        if show_time:
-            stop = time.perf_counter()
-            return "".join(dec_text), f"time: {stop - start}"
-            
-        return "".join(dec_text)
-    
-    
-    
-    def encrypt_ascii(self, plaintext: str, show_time: bool = False) -> str | tuple[str, float]:
-        """
-        Encrypts the input text in ASCII according to the specified p and e numerical values and language.
-        
-        plaintext: str
-        
-        returns:
-            str | tuple:
-                * If `show_time` is **False**: Returns only the encrypted text (str).
-                * If `show_time` is **True**: Returns a tuple in the form `(encrypted_text, elapsed_time)`.
-        """
-        if self.lang =="en":
-            alpha = eng_ascii_map
-            alpha_num = '94'
-            blockx = 2
-        
-        elif self.lang =="tr":
-            alpha = tr_ascii_map
-            alpha_num = "100"
-            blockx = 3
+        """Decrypt ciphertext with modular exponentiation M = C^d mod p."""
+        return self._run_timed(
+            lambda: self._decrypt_impl(ciphertext, ascii_mode=False), show_time
+        )
 
-        else:
-            raise InvalidLanguage(self.lang)
-            
-        start = time.perf_counter()
-        plaintext_num = []
-        enc_text = []
-        if isprime(self.p_value)==True:
-            if gcd(self.e_value, self.p_value-1) !=1:
-                raise NotCoprimeError(self.p_value-1, self.e_value)
-        else:
-            raise PrimeError(self.p_value)
-        
-        if self.p_value < int(alpha_num):
-            raise PValueError(self.p_value, alpha_num)
-        
-        for i in plaintext:
-            if i not in alpha.keys():
-                raise InvalidCharError(i)
-            plaintext_num.append(alpha[i])
-    
-        step = -1
-        tim = 0    
-        while self.p_value > tim:
-            tim = int(str(tim) + alpha_num)
-            step +=1
-    
-        block_length = step
-        if len(plaintext_num) % block_length !=0:
-            for i in range(len(plaintext_num) % block_length):
-                plaintext_num.append(random.choice(list(alpha.values())))
-        
-        step = 0
-        for i in range((len(plaintext_num) // block_length)):
-            block = plaintext_num[step:block_length+step]
-            block_str = ""
-            for i in block:
-                block_str += i
-            block_int = int(block_str)
-            c = (block_int**self.e_value) % self.p_value
-            
-            if len(str(c)) < block_length*blockx:
-                add = 0
-                while add < (block_length*blockx - len(str(c))):
-                    c = str(c)
-                    c = "0" + c
-            
-            enc_text.append(str(c))
-            step += block_length
-        
-        if show_time:
-            stop = time.perf_counter()
-            return "".join(enc_text), f"time: {stop - start}"
-            
-        return "".join(enc_text)
-    
-    
-    
-    def decrypt_ascii(self, ciphertext: str, show_time: bool = False) -> str | tuple[str, float]:
-        """
-        Decrypts the input text in ASCII according to the specified p and e numerical values and language.
-        
-        ciphertext: str
-        
-        returns:
-            str | tuple:
-                * If `show_time` is **False**: Returns only the decrypted text (str).
-                * If `show_time` is **True**: Returns a tuple in the form `(decrypted_text, elapsed_time)`.
-        """
-        if self.lang =="en":
-            alpha_r = eng_ascii_map_r
-            alpha_num = '94'
-            blockx = 2
+    def encrypt_ascii(
+        self, plaintext: str, show_time: bool = False
+    ) -> str | tuple[str, float]:
+        """Encrypt plaintext over the printable ASCII table."""
+        return self._run_timed(
+            lambda: self._encrypt_impl(plaintext, ascii_mode=True), show_time
+        )
 
-        elif self.lang =="tr":
-            alpha_r = tr_ascii_map_r
-            alpha_num = "100"
-            blockx = 3
-            
-        else:
-            raise InvalidLanguage(self.lang)
-            
-        start = time.perf_counter()
-        ciphertext_num = []
-        dec_text = []
-        if isprime(self.p_value) == True:
-            for i in range(1, self.p_value-1):
-                d_s = self.e_value*i % (self.p_value-1)
-                if d_s ==1:
-                    d = i
-                else:
-                    pass
-        else:
-            raise PrimeError(self.p_value)
-        
-        if self.p_value < int(alpha_num):
-            raise PValueError(self.p_value, alpha_num)
-        
-        step = -1
-        tim = 0
-        while self.p_value > tim:
-            tim = int(str(tim) + alpha_num)
-            step += 1
-        
-        block_length = step    
-    
-        step = 0
-        while step < len(ciphertext):
-            block = ciphertext[step:step+block_length*blockx]
-            ciphertext_num.append(block)
-            step += block_length*blockx
-        
-        for i in ciphertext_num:
-            P = (int(i)**d) % self.p_value
-            if P !=0:
-                P = str(P)
-                if len(P) < block_length*blockx:
-                    add = 0
-                    while add < (block_length*blockx - len(P)):
-                        P = "0" + P
-                            
-                step = 0
-                while step < len(P):
-                    D = P[step:step+blockx]
-                    if D not in alpha_r.keys():
-                        raise IncorrectCipher(D)
-                    D = alpha_r[D]
-                    dec_text.append(D)
-                    step += blockx
-                        
-            else:
-                D = " "
-                dec_text.append(D)
-                
-        if show_time:
-            stop = time.perf_counter()
-            return "".join(dec_text), f"time: {stop - start}"
-            
-        return "".join(dec_text)
-
-
+    def decrypt_ascii(
+        self, ciphertext: str, show_time: bool = False
+    ) -> str | tuple[str, float]:
+        """Decrypt ciphertext over the printable ASCII table."""
+        return self._run_timed(
+            lambda: self._decrypt_impl(ciphertext, ascii_mode=True), show_time
+        )

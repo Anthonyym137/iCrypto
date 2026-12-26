@@ -1,4 +1,4 @@
-# Python bytecode 
+# Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
 *$py.class
@@ -7,42 +7,72 @@ __pycache__/
 build/
 dist/
 *.egg-info/
+*.egg
 
-# Virtual Environments
+# Virtual environments
 venv/
+.venv/
 env/
 .env
+.env.*
+!.env.example
 
-# Sublime Text
-*.sublime-project
-*.sublime-workspace
+# Secrets / credentials
+secrets.*
+*.secret
+credentials.json
 
-# Atom
-.node-atoms
+# Keys and certificates
+*.pem
+*.key
+*.crt
+*.cer
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.gpg
+*.asc
+id_rsa*
+id_ed25519*
 
-# IDE settings 
+# Editors / IDEs
 .vscode/
 .idea/
+*.sublime-project
+*.sublime-workspace
 .spyderproject
 .spyproject
+.node-atoms
+*.swp
+*.swo
+*~
 
-# --- Operating systems ---
-# macOS
+# Operating systems
 .DS_Store
 .AppleDouble
 .LSOverride
-
-# Windows
 Thumbs.db
 ehthumbs.db
 Desktop.ini
 
-# --- Temporary Files ---
+# Logs / temporary / backup / capture files
 *.log
 *.tmp
 *.temp
+*.bak
+*.pcap
+*.pcapng
+*.cap
 
-# Test / Coverage
+# Local databases
+*.sqlite
+*.sqlite3
+*.db
+
+# Test / coverage / typing
 .pytest_cache/
 .coverage
 htmlcov/
+.mypy_cache/
+.ruff_cache/

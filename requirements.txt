@@ -1,1 +1,3 @@
-sympy>=1.12
+# Core library has zero external dependencies.
+# Optional: install SymPy if you want to pass sympy.Matrix objects to BlockCipher.
+# sympy>=1.12

@@ -1,9 +1,10 @@
-#Alphabets
-tur_char = "abcçdefgğhıijklmnoöprsştuüvyz"
-eng_char = "abcdefghijklmnopqrstuvwxyz"
+"""Alphabet definitions for supported languages (English and Turkish)."""
 
-tur_alp = {index: harf for index, harf in enumerate(tur_char, start=0)}
-tur_alp_r = dict(zip(tur_alp.values(), tur_alp.keys()))
+tur_char: str = "abcçdefgğhıijklmnoöprsştuüvyz"
+eng_char: str = "abcdefghijklmnopqrstuvwxyz"
 
-eng_alp = {index: harf for index, harf in enumerate(eng_char, start=0)}
-eng_alp_r = dict(zip(eng_alp.values(), eng_alp.keys()))
+tur_alp: dict[int, str] = {index: char for index, char in enumerate(tur_char)}
+tur_alp_r: dict[str, int] = {char: index for index, char in tur_alp.items()}
+
+eng_alp: dict[int, str] = {index: char for index, char in enumerate(eng_char)}
+eng_alp_r: dict[str, int] = {char: index for index, char in eng_alp.items()}

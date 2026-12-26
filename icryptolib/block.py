@@ -1,257 +1,105 @@
-import time
-import random
-from sympy import Matrix
-from icryptolib.alphabets import tur_alp, tur_alp_r, eng_alp, eng_alp_r
-from icryptolib.encodings import eng_ascii_code, eng_ascii_char, tr_extended_ascii_code, tr_extended_ascii_char
-from icryptolib.errors import InvalidCharError, InvalidLanguage, IncorrectCipher, SquareMatrixError
+"""Matrix-based block cipher (Hill cipher) supporting English and Turkish alphabets."""
 
-class BlockCipher:
-    def __init__(self, key_matrix: list, lang: str = "en"):
-        """
-        Starts the class and assigns the necessary parameters.
-                
-        Args:
-            key_matrix (list): Square matrix to be used in encryption and decryption
-            lang (str): The alphabet to be used (“en” or “tr”).
-                        Default "en".
-        """
+from __future__ import annotations
+
+import random
+from math import gcd
+from typing import Any
+
+from .base import BaseCipher
+from .errors import IncorrectCipher, NonInvertibleMatrixError
+from .helpers import (
+    matrix_det,
+    matrix_inv_mod,
+    matrix_vector_mul_mod,
+    to_int_matrix,
+)
+
+
+class BlockCipher(BaseCipher):
+    """Hill-style matrix block cipher.
+
+    Accepts either a plain ``list[list[int]]`` (zero external dependencies)
+    or a ``sympy.Matrix`` instance.
+    """
+
+    def __init__(self, key_matrix: Any, lang: str = "en"):
+        super().__init__(lang=lang)
         self.key_matrix = key_matrix
-        self.lang = lang
+
+    def _prepare_matrix(self, mod: int, *, invert: bool) -> tuple[list[list[int]], int]:
+        mat = to_int_matrix(self.key_matrix)
+        size = len(mat)
+        if invert:
+            return matrix_inv_mod(mat, mod), size
+
+        det = matrix_det(mat)
+        if gcd(det, mod) != 1:
+            raise NonInvertibleMatrixError(det, mod)
+        return mat, size
+
+    def _encrypt_impl(self, plaintext: str, *, ascii_mode: bool) -> str:
+        char_to_idx, idx_to_char, mod = self._get_alphabet(ascii_mode=ascii_mode)
+        mat, block_size = self._prepare_matrix(mod, invert=False)
+        nums = self._text_to_indices(
+            plaintext, char_to_idx, ascii_mode=ascii_mode, is_cipher=False
+        )
+
+        # Pad with random symbols so total length is a multiple of block_size.
+        remainder = len(nums) % block_size
+        if remainder != 0:
+            pad_len = block_size - remainder
+            nums.extend(random.randrange(mod) for _ in range(pad_len))
+
+        out: list[str] = []
+        for start in range(0, len(nums), block_size):
+            block = nums[start : start + block_size]
+            encrypted_block = matrix_vector_mul_mod(mat, block, mod)
+            out.extend(idx_to_char[val] for val in encrypted_block)
+        return "".join(out)
+
+    def _decrypt_impl(self, ciphertext: str, *, ascii_mode: bool) -> str:
+        char_to_idx, idx_to_char, mod = self._get_alphabet(ascii_mode=ascii_mode)
+        inv_mat, block_size = self._prepare_matrix(mod, invert=True)
+        nums = self._text_to_indices(
+            ciphertext, char_to_idx, ascii_mode=ascii_mode, is_cipher=True
+        )
+        if len(nums) % block_size != 0:
+            raise IncorrectCipher(
+                f"ciphertext length ({len(nums)}) must be a multiple of block size ({block_size})"
+            )
+
+        out: list[str] = []
+        for start in range(0, len(nums), block_size):
+            block = nums[start : start + block_size]
+            decrypted_block = matrix_vector_mul_mod(inv_mat, block, mod)
+            out.extend(idx_to_char[val] for val in decrypted_block)
+        return "".join(out)
 
     def encrypt(self, plaintext: str, show_time: bool = False) -> str | tuple[str, float]:
-        """
-        Encrypts the input text according to the specified square matrix and language.
-        
-        plaintext: str
-        
-        returns:
-            str | tuple:
-                * If `show_time` is **False**: Returns only the encrypted text (str).
-                * If `show_time` is **True**: Returns a tuple in the form `(encrypted_text, elapsed_time)`.
-        """
-        if self.lang =="en":
-            alpha = eng_alp_r
-            alpha_r = eng_alp
-            alpha_num = 26
-        elif self.lang =="tr":
-            alpha = tur_alp_r
-            alpha_r = tur_alp
-            alpha_num = 29
-        else:
-            raise InvalidLanguage(self.lang)
-            
-        start = time.perf_counter()
-        plaintext_num = []
-        enc_text = []
-        a = 0
-        if self.key_matrix.shape[0] != self.key_matrix.shape[1]:
-            raise SquareMatrixError(self.key_matrix.shape[0], self.key_matrix.shape[1])
+        """Encrypt plaintext using matrix multiplication modulo alphabet size."""
+        return self._run_timed(
+            lambda: self._encrypt_impl(plaintext, ascii_mode=False), show_time
+        )
 
-        matrix_size = self.key_matrix.shape[0]
-        for i in plaintext:
-            if i !=" ":
-                if i =="İ":
-                    i = "i"
-                if i == i.upper():
-                    if i == "I":
-                        if self.lang =="en":
-                            i = "i"
-                        else:
-                            i = "ı"
-                    i = i.lower()
-                if i not in alpha.keys():
-                    raise InvalidCharError(i)
-                plaintext_num.append(alpha[i])
-
-            else:
-                continue
-            
-        if len(plaintext_num) % matrix_size != 0:
-            step = 0
-            while step < len(plaintext_num) % matrix_size:
-                random_num = random.choice(range(0,alpha_num)) 
-                plaintext_num.append(random_num)
-                step += 1
-                    
-        while a < len(plaintext_num):
-            block = plaintext_num[a:a+matrix_size]
-            numerical_result = self.key_matrix * Matrix(block)
-            numerical_result = numerical_result % alpha_num
-            for i in numerical_result:
-                enc_text.append(alpha_r[i])
-            a += matrix_size
-                
-        if show_time:
-            stop = time.perf_counter()
-            return "".join(enc_text), f"time: {stop - start}"
-            
-        return "".join(enc_text)
-            
-        
-
-    
-    
     def decrypt(self, ciphertext: str, show_time: bool = False) -> str | tuple[str, float]:
-        """
-        Decrypts the input text according to the specified square matrix and language.
-        
-        ciphertext: str
-        
-        returns:
-            str | tuple:
-                * If `show_time` is **False**: Returns only the decrypted text (str).
-                * If `show_time` is **True**: Returns a tuple in the form `(decrypted_text, elapsed_time)`.
-        """
-        if self.lang =="en":
-            alpha = eng_alp_r
-            alpha_r = eng_alp
-            alpha_num = 26
-        elif self.lang =="tr":
-            alpha = tur_alp_r
-            alpha_r = tur_alp
-            alpha_num = 29
-        else:
-            raise InvalidLanguage(self.lang)
-        
-        start = time.perf_counter()
-        ciphertext_num = []
-        dec_text = []
-        a = 0
-        if self.key_matrix.shape[0] != self.key_matrix.shape[1]:
-            raise SquareMatrixError(self.key_matrix.shape[0], self.key_matrix.shape[1])
+        """Decrypt ciphertext using the modular inverse of the key matrix."""
+        return self._run_timed(
+            lambda: self._decrypt_impl(ciphertext, ascii_mode=False), show_time
+        )
 
-        matrix_size = self.key_matrix.shape[0]
-        decrypt_matrix = self.key_matrix.inv_mod(alpha_num)
-    
-        for i in ciphertext:
-            if i not in alpha.keys():
-                raise IncorrectCipher(i)
-            ciphertext_num.append(alpha[i])
-    
-        while a < len(ciphertext_num):
-            block = ciphertext_num[a:a+matrix_size]
-            block_matrix = Matrix(block)
-            numerical_result_matrix = (decrypt_matrix * block_matrix) % alpha_num
-            for i in numerical_result_matrix:
-                dec_text.append(alpha_r[i])
-            a += matrix_size
-                
-        if show_time:
-            stop = time.perf_counter()
-            return "".join(dec_text), f"time: {stop - start}"
-           
-        return "".join(dec_text)
-    
-    
-    
-    def encrypt_ascii(self, plaintext: str, show_time: bool = False) -> str | tuple[str, float]:
-        """
-        Encrypts the input text in ASCII according to the specified square matrix and language.
-        
-        plaintext: str
-        
-        returns:
-            str | tuple:
-                * If `show_time` is **False**: Returns only the encrypted text (str).
-                * If `show_time` is **True**: Returns a tuple in the form `(encrypted_text, elapsed_time)`.
-        """
-        if self.lang =="en":
-            alpha_ascii = eng_ascii_code
-            alpha_ascii_r = eng_ascii_char
-            alpha_ascii_num = 95
-        elif self.lang =="tr":
-            alpha_ascii = tr_extended_ascii_code
-            alpha_ascii_r = tr_extended_ascii_char
-            alpha_ascii_num = 101
-        else:
-            raise InvalidLanguage(self.lang)
-            
-        start = time.perf_counter()
-        plaintext_num = []
-        enc_text = []
-        a = 0
-        if self.key_matrix.shape[0] != self.key_matrix.shape[1]:
-            raise SquareMatrixError(self.key_matrix.shape[0], self.key_matrix.shape[1])
+    def encrypt_ascii(
+        self, plaintext: str, show_time: bool = False
+    ) -> str | tuple[str, float]:
+        """Encrypt plaintext over the printable ASCII table."""
+        return self._run_timed(
+            lambda: self._encrypt_impl(plaintext, ascii_mode=True), show_time
+        )
 
-        matrix_size = self.key_matrix.shape[0]
-    
-        for i in plaintext:
-            if i not in alpha_ascii.keys():
-                raise InvalidCharError(i)
-            plaintext_num.append(alpha_ascii[i])
-    
-        if len(plaintext_num) % matrix_size != 0:
-            step = 0
-            while step < len(plaintext_num) % matrix_size:
-                random_num = random.choice(range(0,alpha_ascii_num)) 
-                plaintext_num.append(random_num)
-                step += 1
-
-        while a < len(plaintext_num):
-            block = plaintext_num[a:a+matrix_size]
-            numerical_result = self.key_matrix * Matrix(block)
-            numerical_result = numerical_result % alpha_ascii_num
-            for i in numerical_result:
-                enc_text.append(alpha_ascii_r[i])
-            a += matrix_size
-            
-        if show_time:
-            stop = time.perf_counter()
-            return "".join(enc_text), f"time: {stop - start}"
-            
-        return "".join(enc_text)
-    
-    
-    
-    def decrypt_ascii(self, ciphertext: str, show_time: bool = False) -> str | tuple[str, float]:
-        """
-        Decrypts the input text in ASCII according to the specified square matrix and language.
-        
-        ciphertext: str
-        
-        returns:
-            str | tuple:
-                * If `show_time` is **False**: Returns only the decrypted text (str).
-                * If `show_time` is **True**: Returns a tuple in the form `(decrypted_text, elapsed_time)`.
-        """
-        if self.lang =="en":
-            alpha_ascii = eng_ascii_code
-            alpha_ascii_r = eng_ascii_char
-            alpha_ascii_num = 95
-        elif self.lang =="tr":
-            alpha_ascii = tr_extended_ascii_code
-            alpha_ascii_r = tr_extended_ascii_char
-            alpha_ascii_num = 101
-        else:
-            raise InvalidLanguage(self.lang)
-            
-        start = time.perf_counter()
-        ciphertext_num = []
-        dec_text = []
-        if self.key_matrix.shape[0] != self.key_matrix.shape[1]:
-            raise SquareMatrixError(self.key_matrix.shape[0], self.key_matrix.shape[1])
-            
-        matrix_size = self.key_matrix.shape[0]
-        decrypt_matrix = self.key_matrix.inv_mod(alpha_ascii_num)
-        for i in ciphertext:
-            if i not in alpha_ascii.keys():
-                raise IncorrectCipher(i)
-            ciphertext_num.append(alpha_ascii[i])
-    
-        a = 0
-        while a < len(ciphertext_num):
-            block = ciphertext_num[a:a+matrix_size]
-            block_matrix = Matrix(block)
-            numerical_result_matrix = (decrypt_matrix * block_matrix) % alpha_ascii_num
-            for i in numerical_result_matrix:
-                dec_text.append(alpha_ascii_r[i])
-            a += matrix_size
-            
-        if show_time:
-            stop = time.perf_counter()
-            return "".join(dec_text), f"time: {stop - start}"
-            
-        return "".join(dec_text)
-    
-    
-    
+    def decrypt_ascii(
+        self, ciphertext: str, show_time: bool = False
+    ) -> str | tuple[str, float]:
+        """Decrypt ciphertext over the printable ASCII table."""
+        return self._run_timed(
+            lambda: self._decrypt_impl(ciphertext, ascii_mode=True), show_time
+        )

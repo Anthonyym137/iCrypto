@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "icryptolib"
+version = "1.1.0"
+description = "A lightweight, zero-dependency educational Python library for classical and matrix-based ciphers (English & Turkish)."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [{ name = "Anthonyym" }]
+keywords = ["cryptography", "cipher", "caesar", "vigenere", "affine", "hill-cipher", "pohlig-hellman", "turkish"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Education",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security :: Cryptography",
+]
+
+[project.optional-dependencies]
+sympy = ["sympy>=1.12"]
+dev = ["pytest>=8.0", "ruff>=0.6"]
+
+[project.scripts]
+icrypto = "main:main"
+
+[tool.setuptools]
+py-modules = ["main"]
+
+[tool.setuptools.packages.find]
+include = ["icryptolib*"]

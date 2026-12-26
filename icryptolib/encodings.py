@@ -1,44 +1,35 @@
-ascii_chars = {
-    ' ': 0,   '!': 1,   '"': 2,   '#': 3,   '$': 4,   '%': 5,   '&': 6,   "'": 7,
-    '(': 8,   ')': 9,   '*': 10,  '+': 11,  ',': 12,  '-': 13,  '.': 14,  '/': 15,
-    '0': 16,  '1': 17,  '2': 18,  '3': 19,  '4': 20,  '5': 21,  '6': 22,  '7': 23,
-    '8': 24,  '9': 25,  ':': 26,  ';': 27,  '<': 28,  '=': 29,  '>': 30,  '?': 31,
-    '@': 32,  'A': 33,  'B': 34,  'C': 35,  'D': 36,  'E': 37,  'F': 38,  'G': 39,
-    'H': 40,  'I': 41,  'J': 42,  'K': 43,  'L': 44,  'M': 45,  'N': 46,  'O': 47,
-    'P': 48,  'Q': 49,  'R': 50,  'S': 51,  'T': 52,  'U': 53,  'V': 54,  'W': 55,
-    'X': 56,  'Y': 57,  'Z': 58,  '[': 59,  '\\': 60,  ']': 61,  '^': 62,  '_': 63,
-    '`': 64,  'a': 65,  'b': 66,  'c': 67,  'd': 68,  'e': 69,  'f': 70,  'g': 71,
-    'h': 72,  'i': 73,  'j': 74,  'k': 75,  'l': 76,  'm': 77,  'n': 78,  'o': 79,
-    'p': 80,  'q': 81,  'r': 82,  's': 83,  't': 84,  'u': 85,  'v': 86,  'w': 87,
-    'x': 88,  'y': 89,  'z': 90,  '{': 91,  '|': 92,  '}': 93,  '~': 94
-}
+"""Printable ASCII and Turkish extended ASCII character tables."""
 
+# Standard printable ASCII characters: ' ' through '~' (95 characters).
+_EN_ASCII_ORDER: str = "".join(chr(code) for code in range(32, 127))
 
-tr_ascii_chars = {
-    ' ': 0,   '!': 1,   '"': 2,   '#': 3,   '$': 4,   '%': 5,   '&': 6,   "'": 7,
-    '(': 8,   ')': 9,   '*': 10,  '+': 11,  ',': 12,  '-': 13,  '.': 14,  '/': 15,
-    '0': 16,  '1': 17,  '2': 18,  '3': 19,  '4': 20,  '5': 21,  '6': 22,  '7': 23,
-    '8': 24,  '9': 25,  ':': 26,  ';': 27,  '<': 28,  '=': 29,  '>': 30,  '?': 31,
-    '@': 32,  'A': 33,  'B': 34,  'C': 35,  'Ç': 36,  'D': 37,  'E': 38,  'F': 39,  
-    'G': 40,  'Ğ': 41,  'H': 42,  'I': 43,  'İ': 44,  'J': 45,  'K': 46,  'L': 47, 
-    'M': 48,  'N': 49,  'O': 50,  'Ö': 51,  'P': 52,  'R': 53,  'S': 54,  'Ş': 55,  
-    'T': 56,  'U': 57,  'Ü': 58,  'V': 59,  'Y': 60,  'Z': 61,  '[': 62,  '\\': 63,  
-    ']': 64,  '^': 65,  '_': 66,  '`': 67,  'a': 68,  'b': 69,  'c': 70,  'ç': 71,  
-    'd': 72,  'e': 73,  'f': 74,  'g': 75,  'ğ': 76,  'h': 77,  'ı': 78,  'i': 79,  
-    'j': 80,  'k': 81,  'l': 82,  'm': 83,  'n': 84,  'o': 85,  'ö': 86,  'p': 87,  
-    'r': 88,  's': 89,  'ş': 90,  't': 91,  'u': 92,  'ü': 93,  'v': 94,  'y': 95,  
-    'z': 96,  '{': 97,  '|': 98,  '}': 99,  '~': 100
-}
+# Turkish extended printable ASCII table (101 characters).
+# Includes Turkish letters (Ç, Ğ, I, İ, Ö, Ş, Ü and lowercase forms)
+# and excludes Q, W, X, q, w, x to match the 29-letter Turkish alphabet.
+_TR_UPPER = "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"
+_TR_LOWER = "abcçdefgğhıijklmnoöprsştuüvyz"
+_TR_ASCII_ORDER: str = (
+    "".join(chr(code) for code in range(32, 65))      # ' ' .. '@'
+    + _TR_UPPER
+    + "".join(chr(code) for code in range(91, 97))    # '[' .. '`'
+    + _TR_LOWER
+    + "".join(chr(code) for code in range(123, 127))  # '{' .. '~'
+)
 
+ascii_chars: dict[str, int] = {ch: idx for idx, ch in enumerate(_EN_ASCII_ORDER)}
+tr_ascii_chars: dict[str, int] = {ch: idx for idx, ch in enumerate(_TR_ASCII_ORDER)}
 
-eng_ascii_code = {ch: idx for idx, ch in enumerate(ascii_chars)}
+eng_ascii_code: dict[str, int] = ascii_chars
+eng_ascii_char: dict[int, str] = {idx: ch for ch, idx in ascii_chars.items()}
 
-eng_ascii_char = {idx: ch for idx, ch in enumerate(ascii_chars)}
+tr_extended_ascii_code: dict[str, int] = tr_ascii_chars
+tr_extended_ascii_char: dict[int, str] = {idx: ch for ch, idx in tr_ascii_chars.items()}
 
-tr_extended_ascii_code = {ch: idx for idx, ch in enumerate(tr_ascii_chars)}
-
-tr_extended_ascii_char = {idx: ch for idx, ch in enumerate(tr_ascii_chars)}
-
-
-
-
+__all__ = [
+    "ascii_chars",
+    "tr_ascii_chars",
+    "eng_ascii_code",
+    "eng_ascii_char",
+    "tr_extended_ascii_code",
+    "tr_extended_ascii_char",
+]
